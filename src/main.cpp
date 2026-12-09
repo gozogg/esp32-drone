@@ -64,10 +64,10 @@ void loop() {
   XboxConnection();
   Serial.println("Ramping up...");
   for (int speed = 0; speed <= 255; speed++) {
-    analogWrite(MOSFET_PIN, speed);
-    analogWrite(MOSFET_PIN1, speed);
-    analogWrite(MOSFET_PIN2, speed);
-    analogWrite(MOSFET_PIN3, speed);
+    analogWrite(MOTOR_1, speed);
+    analogWrite(MOTOR_2, speed);
+    analogWrite(MOTOR_3, speed);
+    analogWrite(MOTOR_4, speed);
     if (speed % 25 == 0 || speed == 255) {
       Serial.print("Speed: ");
       Serial.print(speed);
@@ -80,10 +80,10 @@ void loop() {
 
   Serial.println("Ramping down...");
   for (int speed = 255; speed >= 0; speed--) {
-    analogWrite(MOSFET_PIN, speed);
-    analogWrite(MOSFET_PIN1, speed);
-    analogWrite(MOSFET_PIN2, speed);
-    analogWrite(MOSFET_PIN3, speed);
+    analogWrite(MOTOR_1, speed);
+    analogWrite(MOTOR_2, speed);
+    analogWrite(MOTOR_3, speed);
+    analogWrite(MOTOR_4, speed);
     if (speed % 25 == 0 || speed == 0) {
       Serial.print("Speed: ");
       Serial.print(speed);
