@@ -8,6 +8,8 @@
 #include "esp_camera.h"
 #include <WiFi.h>
 #include "board_config.h"
+#include "flight.h"
+#include "secrets.h"
 // ===================
 // Select camera model
 // ===================
@@ -28,39 +30,16 @@
 
 #include "camera_pins.h"
 #include <XboxSeriesXControllerESP32_asukiaaa.hpp>
-#include <Adafruit_MPU6050.h>
-#include <Adafruit_Sensor.h>
 #include <Wire.h>
-
-Adafruit_MPU6050 mpu;
 
 XboxSeriesXControllerESP32_asukiaaa::Core xboxController;
 
-const int MOTOR_1 = 14;
-const int MOTOR_2 = 21;
-const int MOTOR_3 = 38;
-const int MOTOR_4 = 39;
 
 const int TRIGGER_MAX = 1023;
 const int TRIGGER_DEADZONE = 30;   // ignore tiny accidental presses
 
-const int MPU_SDA = 42;
-const int MPU_SCL = 41;
-
 unsigned long lastPrint = 0;
 
-void setMotors(int speed) {
-  analogWrite(MOTOR_1, speed);
-  analogWrite(MOTOR_2, speed);
-  analogWrite(MOTOR_3, speed);
-  analogWrite(MOTOR_4, speed);
-}
-
-// ===========================
-// Enter your WiFi credentials
-// ===========================
-const char* ssid     = "NETGEAR68";
-const char* password = "quickplanet647";
 
 camera_config_t config;
 
@@ -74,10 +53,12 @@ void setup() {
   delay(1500);                        // give the USB serial time to attach
   Serial.println("\nBooting...");
 
+  flightSetup();
+
   camera_init();
   Serial.println("camera_init done");
 
-  WiFi.begin(ssid, password);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.println("WiFi.begin called");
 
 
@@ -100,99 +81,22 @@ void setup() {
   Serial.print(WiFi.localIP());
   Serial.println("' to connect");
 
-  pinMode(MOTOR_1, OUTPUT);
-  pinMode(MOTOR_2, OUTPUT);
-  pinMode(MOTOR_3, OUTPUT);
-  pinMode(MOTOR_4, OUTPUT);
-
-  // Try to initialize!
-  if (!mpu.begin()) {
-    Serial.println("Failed to find MPU6050 chip");
-    while (1) {
-      delay(10);
-    }
-  }
-  Serial.println("MPU6050 Found!");
-
-  //setupt motion detection
-  mpu.setHighPassFilter(MPU6050_HIGHPASS_0_63_HZ);
-  mpu.setMotionDetectionThreshold(1);
-  mpu.setMotionDetectionDuration(20);
-  mpu.setInterruptPinLatch(true);	// Keep it latched.  Will turn off when reinitialized.
-  mpu.setInterruptPinPolarity(true);
-  mpu.setMotionInterrupt(true);
-
-  Serial.println("");
-  delay(100);
-
   xboxController.begin();
   Serial.println("PWM motor control ready. Squeeze LT to throttle.");
 }
 
 void loop() {
+
   xboxController.onLoop();
 
-  if (xboxController.isConnected()) {
-    if (xboxController.isWaitingForFirstNotification()) {
-      setMotors(0);
-      Serial.println("Waiting for first notification...");
-      delay(100);
-      return;
-    }
-
-    int lt = xboxController.xboxNotif.trigLT;   // 0-1023
-
-    int speed = 0;
-    if (lt > TRIGGER_DEADZONE) {
-      speed = map(lt, TRIGGER_DEADZONE, TRIGGER_MAX, 0, 255);
-      speed = constrain(speed, 0, 255);
-    }
-
-    setMotors(speed);
-
-    // Print ~5 times per second instead of every loop
-    if (millis() - lastPrint > 200) {
-      lastPrint = millis();
-      Serial.printf("LT: %d  Speed: %d (%d%%)\n", lt, speed, map(speed, 0, 255, 0, 100));
-    }
-  } else {
-    // Failsafe: stop motors if the controller disconnects
-    setMotors(0);
-    Serial.println("Not connected");
-    if (xboxController.getCountFailedConnection() > 2) {
-      ESP.restart();
-    }
-    delay(200);
-    return;
+  if (!xboxController.isConnected() &&
+      xboxController.getCountFailedConnection() > 2 && !flightIsArmed()) {
+    ESP.restart();   // only restarts while disarmed
   }
 
-  if(mpu.getMotionInterruptStatus()) {
-    /* Get new sensor events with the readings */
-    sensors_event_t a, g, temp;
-    mpu.getEvent(&a, &g, &temp);
-
-    /* Print out the values */
-    Serial.print("AccelX:");
-    Serial.print(a.acceleration.x);
-    Serial.print(",");
-    Serial.print("AccelY:");
-    Serial.print(a.acceleration.y);
-    Serial.print(",");
-    Serial.print("AccelZ:");
-    Serial.print(a.acceleration.z);
-    Serial.print(", ");
-    Serial.print("GyroX:");
-    Serial.print(g.gyro.x);
-    Serial.print(",");
-    Serial.print("GyroY:");
-    Serial.print(g.gyro.y);
-    Serial.print(",");
-    Serial.print("GyroZ:");
-    Serial.print(g.gyro.z);
-    Serial.println("");
-  }
-
-  delay(10);
+  static unsigned long last = 0;
+  if (millis() - last > 500) { last = millis(); flightPrintStatus(); }
+  delay(5);
 }
 
 void camera_init() {
