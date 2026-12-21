@@ -27,8 +27,12 @@
 //#define CAMERA_MODEL_ESP32S3_CAM_LCD
 
 #include "camera_pins.h"
-
 #include <XboxSeriesXControllerESP32_asukiaaa.hpp>
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_Sensor.h>
+#include <Wire.h>
+
+Adafruit_MPU6050 mpu;
 
 XboxSeriesXControllerESP32_asukiaaa::Core xboxController;
 
@@ -40,15 +44,17 @@ const int MOTOR_4 = 39;
 const int TRIGGER_MAX = 1023;
 const int TRIGGER_DEADZONE = 30;   // ignore tiny accidental presses
 
+const int MPU_SDA = 42;
+const int MPU_SCL = 41;
+
 unsigned long lastPrint = 0;
 
 void setMotors(int speed) {
-  digitalWrite(MOTOR_1, speed > 0);
-  digitalWrite(MOTOR_2, speed > 0);
-  digitalWrite(MOTOR_3, speed > 0);
-  digitalWrite(MOTOR_4, speed > 0);
+  analogWrite(MOTOR_1, speed);
+  analogWrite(MOTOR_2, speed);
+  analogWrite(MOTOR_3, speed);
+  analogWrite(MOTOR_4, speed);
 }
-
 
 // ===========================
 // Enter your WiFi credentials
@@ -99,13 +105,25 @@ void setup() {
   pinMode(MOTOR_3, OUTPUT);
   pinMode(MOTOR_4, OUTPUT);
 
-  digitalWrite(MOTOR_1, HIGH);
-delay(1000);
-digitalWrite(MOTOR_1, LOW);
-analogWrite(MOTOR_1, 128);
-delay(1000);
-analogWrite(MOTOR_1, 0);
-  setMotors(0);
+  // Try to initialize!
+  if (!mpu.begin()) {
+    Serial.println("Failed to find MPU6050 chip");
+    while (1) {
+      delay(10);
+    }
+  }
+  Serial.println("MPU6050 Found!");
+
+  //setupt motion detection
+  mpu.setHighPassFilter(MPU6050_HIGHPASS_0_63_HZ);
+  mpu.setMotionDetectionThreshold(1);
+  mpu.setMotionDetectionDuration(20);
+  mpu.setInterruptPinLatch(true);	// Keep it latched.  Will turn off when reinitialized.
+  mpu.setInterruptPinPolarity(true);
+  mpu.setMotionInterrupt(true);
+
+  Serial.println("");
+  delay(100);
 
   xboxController.begin();
   Serial.println("PWM motor control ready. Squeeze LT to throttle.");
@@ -146,6 +164,32 @@ void loop() {
     }
     delay(200);
     return;
+  }
+
+  if(mpu.getMotionInterruptStatus()) {
+    /* Get new sensor events with the readings */
+    sensors_event_t a, g, temp;
+    mpu.getEvent(&a, &g, &temp);
+
+    /* Print out the values */
+    Serial.print("AccelX:");
+    Serial.print(a.acceleration.x);
+    Serial.print(",");
+    Serial.print("AccelY:");
+    Serial.print(a.acceleration.y);
+    Serial.print(",");
+    Serial.print("AccelZ:");
+    Serial.print(a.acceleration.z);
+    Serial.print(", ");
+    Serial.print("GyroX:");
+    Serial.print(g.gyro.x);
+    Serial.print(",");
+    Serial.print("GyroY:");
+    Serial.print(g.gyro.y);
+    Serial.print(",");
+    Serial.print("GyroZ:");
+    Serial.print(g.gyro.z);
+    Serial.println("");
   }
 
   delay(10);
